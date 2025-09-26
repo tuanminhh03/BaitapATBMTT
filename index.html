@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Classic Ciphers Playground</title>
+<style>
+  :root{--bg:#0b1220;--card:#121a2b;--muted:#9fb0d0;--text:#e9f0ff;--accent:#6aa0ff}
+  body{margin:0;background:linear-gradient(180deg,#0b1220,#0b1220 60%,#0d1426);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji"}
+  .wrap{max-width:1000px;margin:auto;padding:24px}
+  h1{font-size:28px;margin:0 0 16px}
+  p.sub{color:var(--muted);margin-top:4px}
+  .grid{display:grid;grid-template-columns:1fr;gap:16px}
+  @media(min-width:900px){.grid{grid-template-columns:1.2fr .8fr}}
+  .card{background:var(--card);border:1px solid #1c2742;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .card .inner{padding:18px}
+  label{display:block;margin-bottom:6px;color:var(--muted);font-size:14px}
+  textarea,input,select,button{width:100%;padding:12px 14px;border-radius:12px;border:1px solid #2a3556;background:#0e1629;color:var(--text);outline:none}
+  textarea{min-height:120px;resize:vertical}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .pill{display:flex;gap:8px;background:#0f1a33;padding:6px;border-radius:999px;border:1px solid #243055;width:max-content}
+  .pill button{width:auto;background:transparent;border:0;color:var(--muted);padding:6px 12px;border-radius:999px;cursor:pointer}
+  .pill button.active{background:var(--accent);color:#04122a;font-weight:600}
+  .muted{color:var(--muted);font-size:13px}
+  .hint{font-size:12px;color:#9fb0d0;margin-top:6px}
+  .result{min-height:120px;white-space:pre-wrap;background:#0a1323;border:1px dashed #274070;border-radius:12px;padding:12px}
+  .kbd{font-family:ui-monospace,Consolas,Menlo,monospace;background:#0a1323;border:1px solid #20355e;border-radius:6px;padding:2px 6px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Classic Ciphers Playground</h1>
+    <p class="sub">Caesar · Affine · Vigenère · Hill (2x2). Hỗ trợ giữ nguyên số & dấu câu, phân biệt hoa/thường.</p>
+
+    <div class="grid">
+      <div class="card">
+        <div class="inner">
+          <label for="cipher">Loại mã hóa</label>
+          <select id="cipher">
+            <option value="caesar">Caesar (Substitution)</option>
+            <option value="affine">Affine</option>
+            <option value="vigenere">Vigenère</option>
+            <option value="hill">Hill 2x2</option>
+          </select>
+
+          <div id="key-caesar" class="mt12">
+            <label>Shift (số nguyên, ví dụ 3)</label>
+            <input type="number" id="caesar-shift" value="3" />
+          </div>
+
+          <div id="key-affine" class="mt12 hidden">
+            <label>Tham số a, b (gcd(a,26)=1)</label>
+            <div class="row">
+              <input type="number" id="affine-a" value="5" />
+              <input type="number" id="affine-b" value="8" />
+            </div>
+            <div class="hint">Ví dụ hợp lệ: a=5, b=8</div>
+          </div>
+
+          <div id="key-vigenere" class="mt12 hidden">
+            <label>Khóa chữ (ví dụ <span class="kbd">LEMON</span>)</label>
+            <input type="text" id="vig-key" value="LEMON" />
+          </div>
+
+          <div id="key-hill" class="mt12 hidden">
+            <label>Ma trận khóa 2×2 (a b; c d)</label>
+            <div class="row-3" style="grid-template-columns:1fr 1fr;">
+              <input type="number" id="hill-a" value="3" />
+              <input type="number" id="hill-b" value="3" />
+              <input type="number" id="hill-c" value="2" />
+              <input type="number" id="hill-d" value="5" />
+            </div>
+            <div class="hint">Yêu cầu khả nghịch modulo 26 (det phải nguyên tố cùng 26). Ví dụ: (3,3,2,5)</div>
+          </div>
+
+          <div class="mt12">
+            <label>Văn bản</label>
+            <textarea id="text" placeholder="Nhập văn bản...">Hom qua em dep lam! 123</textarea>
+            <div class="hint">Ký tự không phải chữ cái sẽ được giữ nguyên.</div>
+          </div>
+
+          <div class="mt12">
+            <div class="pill">
+              <button class="active" id="mode-enc">Mã hóa</button>
+              <button id="mode-dec">Giải mã</button>
+            </div>
+          </div>
+
+          <div class="mt12">
+            <button id="run">Thực hiện</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="inner">
+          <label>Kết quả</label>
+          <div class="result" id="result"></div>
+          <div class="hint">Mẹo: Sao chép <span class="kbd">Ctrl/Cmd + C</span></div>
+          <div class="mt12">
+            <button id="btn-selftest">Tự kiểm thử nhanh</button>
+          </div>
+          <p class="muted">Thuật toán triển khai thuần JavaScript, đồng nhất với bản Python.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ====== Tiện ích chung ======
+const A = 'A'.charCodeAt(0), a = 'a'.charCodeAt(0), N = 26;
+const isLetter = (ch) => /[a-zA-Z]/.test(ch);
+const mod = (x, m) => ((x % m) + m) % m;
+function shiftChar(ch, s){
+  if(ch >= 'A' && ch <= 'Z') return String.fromCharCode(A + mod((ch.charCodeAt(0)-A + s), N));
+  if(ch >= 'a' && ch <= 'z') return String.fromCharCode(a + mod((ch.charCodeAt(0)-a + s), N));
+  return ch;
+}
+
+// ====== 1) Caesar ======
+function caesarEncode(text, shift){ return [...text].map(ch => shiftChar(ch, shift)).join(''); }
+function caesarDecode(text, shift){ return [...text].map(ch => shiftChar(ch, -shift)).join(''); }
+
+// ====== 2) Affine ======
+function egcd(a, b){ if(b===0) return [a,1,0]; const [g,x1,y1]=egcd(b, a%b); return [g,y1,x1-Math.floor(a/b)*y1]; }
+function modinv(a, m){ const [g,x,_]=egcd(a, m); if(g!==1) throw new Error("a và 26 phải nguyên tố cùng nhau."); return mod(x,m); }
+function affineEncode(text, a_, b_){
+  if(gcd(a_,26)!==1) throw new Error("a không hợp lệ (gcd(a,26) phải = 1).");
+  const f = ch => {
+    if(ch>='A'&&ch<='Z'){ const x=ch.charCodeAt(0)-A; return String.fromCharCode(A + mod(a_*x + b_, N)); }
+    if(ch>='a'&&ch<='z'){ const x=ch.charCodeAt(0)-a; return String.fromCharCode(a + mod(a_*x + b_, N)); }
+    return ch;
+  };
+  return [...text].map(f).join('');
+}
+function affineDecode(text, a_, b_){
+  const ai = modinv(mod(a_,N), N);
+  const f = ch => {
+    if(ch>='A'&&ch<='Z'){ const y=ch.charCodeAt(0)-A; return String.fromCharCode(A + mod(ai*(y - b_), N)); }
+    if(ch>='a'&&ch<='z'){ const y=ch.charCodeAt(0)-a; return String.fromCharCode(a + mod(ai*(y - b_), N)); }
+    return ch;
+  };
+  return [...text].map(f).join('');
+}
+function gcd(x,y){ while(y){ [x,y]=[y,x%y]; } return Math.abs(x); }
+
+// ====== 3) Vigenère ======
+function vigShift(kch){
+  if(kch>='A'&&kch<='Z') return kch.charCodeAt(0)-A;
+  if(kch>='a'&&kch<='z') return kch.charCodeAt(0)-a;
+  throw new Error("Khóa Vigenère chỉ gồm chữ.");
+}
+function vigenereEncode(text, key){
+  if(!key) throw new Error("Khóa không được rỗng.");
+  const shifts = [...key].map(vigShift);
+  let j=0, out=[];
+  for(const ch of text){
+    if(isLetter(ch)){ out.push(shiftChar(ch, shifts[j%shifts.length])); j++; }
+    else out.push(ch);
+  }
+  return out.join('');
+}
+function vigenereDecode(text, key){
+  if(!key) throw new Error("Khóa không được rỗng.");
+  const shifts = [...key].map(vigShift);
+  let j=0, out=[];
+  for(const ch of text){
+    if(isLetter(ch)){ out.push(shiftChar(ch, -shifts[j%shifts.length])); j++; }
+    else out.push(ch);
+  }
+  return out.join('');
+}
+
+// ====== 4) Hill 2x2 ======
+function det2(a,b,c,d){ return mod(a*d - b*c, N); }
+function mat2inv(a,b,c,d){
+  const det = det2(a,b,c,d);
+  if(gcd(det,N)!==1) throw new Error("Ma trận không khả nghịch mod 26.");
+  const invdet = modinv(det, N);
+  return [ mod(invdet*d,N), mod(-invdet*b,N), mod(-invdet*c,N), mod(invdet*a,N) ];
+}
+function hillCleanPairs(text){
+  const letters=[], mask=[];
+  for(const ch of text){
+    if(isLetter(ch)){
+      if(ch>='A'&&ch<='Z'){ letters.push(ch.charCodeAt(0)-A); mask.push('U'); }
+      else { letters.push(ch.charCodeAt(0)-a); mask.push('L'); }
+    }
+  }
+  if(letters.length % 2 === 1){ letters.push('X'.charCodeAt(0)-A); mask.push(mask.length?mask[mask.length-1]:'L'); }
+  const pairs=[];
+  for(let i=0;i<letters.length;i+=2) pairs.push([letters[i], letters[i+1], mask[i]+mask[i+1]]);
+  return pairs;
+}
+function applyCase(val, m){ return m==='U' ? String.fromCharCode(A+val) : String.fromCharCode(a+val); }
+
+function hillEncode(text, key){
+  const [A1,B1,C1,D1] = key.map(k=>mod(k,N));
+  const pairs = hillCleanPairs(text);
+  let out=[], pi=0;
+  for(const ch of text){
+    if(isLetter(ch)){
+      if(pi%2===0){
+        const [x,y,mask] = pairs[Math.floor(pi/2)];
+        const u = mod(A1*x + B1*y, N);
+        out.push(applyCase(u, mask[0]));
+      }else{
+        const [x,y,mask] = pairs[Math.floor(pi/2)];
+        const v = mod(C1*x + D1*y, N);
+        out.push(applyCase(v, mask[1]));
+      }
+      pi++;
+    }else out.push(ch);
+  }
+  return out.join('');
+}
+function hillDecode(text, key){
+  const [a1,b1,c1,d1] = key.map(k=>mod(k,N));
+  const [ai,bi,ci,di] = mat2inv(a1,b1,c1,d1);
+  const pairs = hillCleanPairs(text);
+  let out=[], pi=0;
+  for(const ch of text){
+    if(isLetter(ch)){
+      if(pi%2===0){
+        const [x,y,mask] = pairs[Math.floor(pi/2)];
+        const u = mod(ai*x + bi*y, N);
+        out.push(applyCase(u, mask[0]));
+      }else{
+        const [x,y,mask] = pairs[Math.floor(pi/2)];
+        const v = mod(ci*x + di*y, N);
+        out.push(applyCase(v, mask[1]));
+      }
+      pi++;
+    }else out.push(ch);
+  }
+  return out.join('');
+}
+
+// ====== Wire UI ======
+const cipherSel = document.getElementById('cipher');
+const keyCaesar = document.getElementById('key-caesar');
+const keyAffine = document.getElementById('key-affine');
+const keyVig = document.getElementById('key-vigenere');
+const keyHill = document.getElementById('key-hill');
+
+function updateKeyVisibility(){
+  keyCaesar.classList.add('hidden');
+  keyAffine.classList.add('hidden');
+  keyVig.classList.add('hidden');
+  keyHill.classList.add('hidden');
+  switch(cipherSel.value){
+    case 'caesar': keyCaesar.classList.remove('hidden'); break;
+    case 'affine': keyAffine.classList.remove('hidden'); break;
+    case 'vigenere': keyVig.classList.remove('hidden'); break;
+    case 'hill': keyHill.classList.remove('hidden'); break;
+  }
+}
+cipherSel.addEventListener('change', updateKeyVisibility);
+updateKeyVisibility();
+
+// mode
+let mode = 'enc';
+document.getElementById('mode-enc').addEventListener('click', (e)=>{
+  e.preventDefault(); mode='enc';
+  e.target.classList.add('active');
+  document.getElementById('mode-dec').classList.remove('active');
+});
+document.getElementById('mode-dec').addEventListener('click', (e)=>{
+  e.preventDefault(); mode='dec';
+  e.target.classList.add('active');
+  document.getElementById('mode-enc').classList.remove('active');
+});
+
+function runOnce(){
+  const text = document.getElementById('text').value;
+  const c = cipherSel.value;
+  try{
+    let out='';
+    if(c==='caesar'){
+      const s = parseInt(document.getElementById('caesar-shift').value || '0', 10);
+      out = (mode==='enc') ? caesarEncode(text, s) : caesarDecode(text, s);
+    }else if(c==='affine'){
+      const a = parseInt(document.getElementById('affine-a').value||'0',10);
+      const b = parseInt(document.getElementById('affine-b').value||'0',10);
+      out = (mode==='enc') ? affineEncode(text, a, b) : affineDecode(text, a, b);
+    }else if(c==='vigenere'){
+      const k = document.getElementById('vig-key').value.trim();
+      out = (mode==='enc') ? vigenereEncode(text, k) : vigenereDecode(text, k);
+    }else{
+      const a = parseInt(document.getElementById('hill-a').value||'0',10);
+      const b = parseInt(document.getElementById('hill-b').value||'0',10);
+      const c2= parseInt(document.getElementById('hill-c').value||'0',10);
+      const d = parseInt(document.getElementById('hill-d').value||'0',10);
+      const key=[a,b,c2,d];
+      out = (mode==='enc') ? hillEncode(text, key) : hillDecode(text, key);
+    }
+    document.getElementById('result').textContent = out;
+  }catch(err){
+    document.getElementById('result').textContent = 'Lỗi: ' + err.message;
+  }
+}
+document.getElementById('run').addEventListener('click', runOnce);
+
+// Tự kiểm thử nhanh
+document.getElementById('btn-selftest').addEventListener('click', ()=>{
+  const sample = "Hom qua em dep lam! 123";
+  // Caesar
+  let c = caesarEncode(sample, 3);
+  let ok = caesarDecode(c, 3) === sample;
+  // Affine
+  c = affineEncode(sample, 5, 8);
+  ok = ok && (affineDecode(c, 5, 8) === sample);
+  // Vigenère
+  c = vigenereEncode(sample, "LEMON");
+  ok = ok && (vigenereDecode(c, "LEMON") === sample);
+  // Hill
+  c = hillEncode(sample, [3,3,2,5]);
+  ok = ok && (hillDecode(c, [3,3,2,5]) === sample);
+  document.getElementById('result').textContent = (ok? "✅ Kiểm thử PASS" : "❌ Kiểm thử FAIL") + "\n\nMẫu: " + sample + "\nKết quả cuối: " + (ok? "Trùng khớp" : "Không khớp");
+});
+</script>
+</body>
+</html>
